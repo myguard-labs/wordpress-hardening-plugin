@@ -1,4 +1,5 @@
 # WordPress hardening plugin for ModSecurity and OWASP CRS 4
+
 ![Integration Tests](https://github.com/myguard-labs/wordpress-hardening-plugin/actions/workflows/integration.yml/badge.svg) ![Apache/v2](https://github.com/myguard-labs/wordpress-hardening-plugin/actions/workflows/apache-modsecurity2.yml/badge.svg) ![NGINX/v3](https://github.com/myguard-labs/wordpress-hardening-plugin/actions/workflows/nginx-libmodsecurity3.yml/badge.svg) ![NGINX/Coraza](https://github.com/myguard-labs/wordpress-hardening-plugin/actions/workflows/coraza.yml/badge.svg) ![WAF Corpus](https://github.com/myguard-labs/wordpress-hardening-plugin/actions/workflows/security-corpus.yml/badge.svg)
 
 ![Defence in depth: the wordpress-hardening-plugin WAF blocks most XSS and SQL injection attacks at the edge before PHP loads, backed by php-snuffleupagus, a hardened Docker container and disciplined patching](https://deb.myguard.nl/wp-content/uploads/2026/06/wordpress-hardening-plugin-defense-in-depth.webp)
@@ -211,8 +212,9 @@ reach directly. If the web server rewrites `REMOTE_ADDR` itself, secure that
 trust boundary there as well.
 
 > **Scope:** the exemption covers the `xmlrpc.php` rule (`9522102`), REST routes
-> under `/wp-json/` (`9522107`), `wp-cron.php` (`9522111`) and user enumeration
-> (`9522104`). The bare `/wp-json` root rule (`9522207`) still applies to private
+> under `/wp-json/` (`9522107`), `wp-cron.php` (`9522111`), user enumeration
+> (`9522104`), the GeoIP gate, the IP reputation blocklist and login rate
+> limiting. The bare `/wp-json` root rule (`9522207`) still applies to private
 > clients. All other rules apply to every client, whatever its address.
 > They look for request shapes that no legitimate caller sends.
 
@@ -351,12 +353,15 @@ keep the private-client exemption.
 **To turn it on:**
 
 1. Uncomment this line in `plugins/wordpress-hardening-config.conf`:
+
    ```apache
    SecAction "id:9522902,phase:1,nolog,pass,t:none,setvar:'tx.wphard.geoip_login_enabled=1'"
    ```
+
 2. Add the country codes you allow to
    `plugins/wordpress-hardening-login-countries.data`, one per line. Case does
    not matter: the rules lowercase the header and `@pmFromFile` ignores case.
+
    ```
    nl
    de
@@ -395,11 +400,14 @@ threat feeds or your own data.
 **To turn it on:**
 
 1. Uncomment this line in `plugins/wordpress-hardening-config.conf`:
+
    ```apache
    SecAction "id:9522053,phase:1,nolog,pass,t:none,setvar:'tx.wphard.ip_reputation_enabled=1'"
    ```
+
 2. Add known bad IPs and CIDRs to
    `plugins/wordpress-hardening-ip-reputation.data`, one per line:
+
    ```
    198.51.100.0/24
    203.0.113.5
@@ -478,10 +486,11 @@ proxy, list it in the trusted-proxy file.
 **`9522202` on article URLs that look like file names** (handled)
 Rule `9522202` lets these exact paths through: `/blog/wp-config-guide`,
 `/nginx.conf-tutorial` and `/wp-content/mu-plugins-info`, each with or without
-a trailing slash, plus `/wp-config-staging.php`. The slash variants let
+a trailing slash. The slash variants let
 WordPress
 [canonical redirects](https://developer.wordpress.org/reference/functions/redirect_canonical/)
-work. Nested paths and longer names are still blocked.
+work. Nested paths and longer names are still blocked. `/wp-config-staging.php`
+is not a handled request: rule `9522200` still scores that PHP path.
 
 **CRS `953100`, `953101`, `953110` and `953120` on tutorial posts** (handled)
 These CRS rules scan the response for PHP function names, PHP error text and

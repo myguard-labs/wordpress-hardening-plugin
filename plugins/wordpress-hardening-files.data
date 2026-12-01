@@ -1,5 +1,6 @@
 # Paths that need no direct web access. Rule 9522202 blocks a request when its
-# path contains any entry below (substring match; case does not matter).
+# path contains any entry below (substring match; case does not matter), unless
+# one of the rule's explicit exceptions applies.
 /conf/
 /imagify-backup/
 /license.txt
