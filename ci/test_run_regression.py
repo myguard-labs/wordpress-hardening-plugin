@@ -172,6 +172,12 @@ def marker_race() -> subprocess.CalledProcessError:
 class MarkerRaceRetryTests(unittest.TestCase):
     """go-ftw#473: a lost log marker reruns the suite once, nothing else does."""
 
+    def setUp(self):
+        self.calls = 0
+        self.sleeps = []
+        self.prepared = []
+        self.output = ""
+
     def run_suite_with(self, results):
         output = io.StringIO()
         with (patch("run_regression.subprocess.run", side_effect=results) as runner,
