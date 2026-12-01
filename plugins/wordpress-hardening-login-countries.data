@@ -1,15 +1,14 @@
-# Allowed countries for wp-login.php access (GeoIP-based access control).
-# Add 2-letter ISO 3166-1 alpha-2 country codes, ONE PER LINE.
+# Allowed countries for wp-login.php (GeoIP access control).
+# Add ISO 3166-1 alpha-2 country codes, one per line.
 # Enable the feature with: setvar:tx.wphard.geoip_login_enabled=1
-# See plugins/wordpress-hardening-config.conf for configuration details.
+# See plugins/wordpress-hardening-config.conf for details.
 #
-# IMPORTANT: entries MUST be lowercase. Rules 9522500/9522501 apply
-# t:lowercase to the country header before storing it in TX, and the
-# allow-list lookup (9522508) uses @pmFromFile which is case-sensitive.
-# Adding "NL" (uppercase) here means NO country will ever be allow-listed
-# and every login attempt from a non-whitelisted IP will be blocked.
+# Case does not matter: the lookup (rule 9522508, @pmFromFile) ignores case on
+# ModSecurity v2, libmodsecurity3 and Coraza. Lowercase is the convention.
+# With no entries, every non-private client that sends a valid country header is
+# blocked from wp-login.php.
 #
-# Example allowed countries (lowercase, one per line):
+# Example allowed countries (one per line):
 # nl
 # de
 # gb

@@ -1,6 +1,7 @@
-# Known security scanner and automated tool user agents
-# Used by rule 9522311 (@pmFromFile)
-# All entries are lowercase; ModSecurity applies t:lowercase before matching
+# Known security scanner and automated tool User-Agents.
+# Rule 9522311 (@pmFromFile) flags a User-Agent that contains any entry.
+# It runs only with block_scanners=1 at paranoia level 2 or higher.
+# Matching ignores case; entries are lowercase by convention.
 nikto
 sqlmap
 masscan
