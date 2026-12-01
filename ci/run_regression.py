@@ -6,6 +6,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -20,6 +21,14 @@ RATE_LIMIT_IDENTITIES = {
     "9522412.yaml": ("203.0.113.77", "198.51.100.23"),
     "9522510.yaml": ("203.0.113.7",),
 }
+# Apache writes the Serial audit log after it sends the response, and it can
+# hold a batch of entries for a few hundred milliseconds. go-ftw sends its
+# marker retries back to back, with no pause, so it can give up before the
+# marker reaches the log (go-ftw#473). That aborts the whole run with this
+# message. It is a harness race, not a rule result, so rerun the suite once
+# with fresh identities. A real fault repeats and still fails the job.
+MARKER_RACE = "can't find log marker"
+MARKER_RETRY_PAUSE = 5.0
 
 
 def fresh_addresses(count: int) -> list[str]:
@@ -80,17 +89,33 @@ def run_ftw(ftw: Path, config: Path, suites: Path) -> None:
             raise RuntimeError("go-ftw reported failed stages")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ftw", type=Path, default=ROOT / "ftw")
-    parser.add_argument("--config", type=Path, default=CONFIG)
-    args = parser.parse_args()
+def run_suite_once(ftw: Path, config: Path) -> None:
     addresses = fresh_addresses(sum(map(len, RATE_LIMIT_IDENTITIES.values())))
     print(f"rate-limit fixture identities: {', '.join(addresses)}", flush=True)
     with tempfile.TemporaryDirectory(prefix="wphard-ftw-") as directory:
         suites = Path(directory)
         prepare_suites(SUITES, suites, addresses)
-        run_ftw(args.ftw, args.config, suites)
+        run_ftw(ftw, config, suites)
+
+
+def run_suite(ftw: Path, config: Path, pause: float = MARKER_RETRY_PAUSE) -> None:
+    try:
+        run_suite_once(ftw, config)
+    except subprocess.CalledProcessError as exc:
+        if MARKER_RACE not in (exc.stdout or ""):
+            raise
+        print(f"go-ftw lost a log marker; rerunning the suite once in {pause:g}s",
+              flush=True)
+        time.sleep(pause)
+        run_suite_once(ftw, config)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ftw", type=Path, default=ROOT / "ftw")
+    parser.add_argument("--config", type=Path, default=CONFIG)
+    args = parser.parse_args()
+    run_suite(args.ftw, args.config)
 
 
 if __name__ == "__main__":

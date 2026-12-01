@@ -9,7 +9,14 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from run_regression import RATE_LIMIT_IDENTITIES, SUITES, prepare_suites, run_ftw
+from run_regression import (
+    MARKER_RACE,
+    RATE_LIMIT_IDENTITIES,
+    SUITES,
+    prepare_suites,
+    run_ftw,
+    run_suite,
+)
 
 
 class RegressionIsolationTests(unittest.TestCase):
@@ -144,6 +151,79 @@ class RegressionIsolationTests(unittest.TestCase):
         self.assertEqual(2, runner.call_count)
         self.assertIs(failure, raised.exception)
         self.assertIn(diagnostic, output.getvalue())
+
+
+
+def ftw_result(stdout: str):
+    return type("Result", (), {"stdout": stdout})()
+
+
+CHECK_OK = ftw_result("ftw/check: checked 50 files\n")
+RUN_OK = ftw_result("🎉 All tests successful!\n")
+
+
+def marker_race() -> subprocess.CalledProcessError:
+    return subprocess.CalledProcessError(
+        1, ["ftw", "run"],
+        output=f"Error: failed to find end marker: {MARKER_RACE}. Am I reading "
+               "the correct log? Log file: tests/logs/apache/audit.log\n")
+
+
+class MarkerRaceRetryTests(unittest.TestCase):
+    """go-ftw#473: a lost log marker reruns the suite once, nothing else does."""
+
+    def run_suite_with(self, results):
+        output = io.StringIO()
+        with (patch("run_regression.subprocess.run", side_effect=results) as runner,
+              patch("run_regression.time.sleep") as sleep,
+              patch("run_regression.prepare_suites") as prepare,
+              redirect_stdout(output)):
+            try:
+                run_suite(Path("ftw"), Path("config"), pause=5)
+            finally:
+                self.calls, self.sleeps = runner.call_count, sleep.call_args_list
+                self.prepared = [call.args[2] for call in prepare.call_args_list]
+                self.output = output.getvalue()
+
+    def test_marker_race_reruns_once_with_fresh_identities(self):
+        self.run_suite_with([CHECK_OK, marker_race(), CHECK_OK, RUN_OK])
+        self.assertEqual(4, self.calls)
+        self.assertEqual(1, len(self.sleeps))
+        self.assertEqual(5, self.sleeps[0].args[0])
+        self.assertEqual(2, len(self.prepared))
+        self.assertNotEqual(self.prepared[0], self.prepared[1])
+        self.assertIn("rerunning the suite once", self.output)
+
+    def test_second_marker_race_fails(self):
+        second = marker_race()
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.run_suite_with([CHECK_OK, marker_race(), CHECK_OK, second])
+        self.assertIs(second, raised.exception)
+        self.assertEqual(4, self.calls)
+        self.assertEqual(1, len(self.sleeps))
+
+    def test_other_run_failure_is_not_retried(self):
+        failure = subprocess.CalledProcessError(2, ["ftw", "run"],
+                                                output="ftw/run: connection refused\n")
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.run_suite_with([CHECK_OK, failure])
+        self.assertIs(failure, raised.exception)
+        self.assertEqual(2, self.calls)
+        self.assertEqual([], self.sleeps)
+        self.assertNotIn("rerunning", self.output)
+
+    def test_failed_stage_is_not_retried(self):
+        stage = ftw_result(f"💥 9522100-8 failed in 10ms\n{MARKER_RACE}\n")
+        with self.assertRaisesRegex(RuntimeError, "go-ftw reported failed stages"):
+            self.run_suite_with([CHECK_OK, stage])
+        self.assertEqual(2, self.calls)
+        self.assertEqual([], self.sleeps)
+
+    def test_clean_run_does_not_retry(self):
+        self.run_suite_with([CHECK_OK, RUN_OK])
+        self.assertEqual(2, self.calls)
+        self.assertEqual([], self.sleeps)
+        self.assertEqual(1, len(self.prepared))
 
 
 if __name__ == "__main__":
