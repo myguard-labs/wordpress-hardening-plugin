@@ -225,6 +225,17 @@ class MarkerRaceRetryTests(unittest.TestCase):
         self.assertEqual(2, self.calls)
         self.assertEqual([], self.sleeps)
 
+    def test_marker_race_after_failed_stage_is_not_retried(self):
+        failure = subprocess.CalledProcessError(
+            1, ["ftw", "run"],
+            output=f"💥 9522100-8 failed in 10ms\n{MARKER_RACE}\n")
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.run_suite_with([CHECK_OK, failure])
+        self.assertIs(failure, raised.exception)
+        self.assertEqual(2, self.calls)
+        self.assertEqual([], self.sleeps)
+        self.assertNotIn("rerunning", self.output)
+
     def test_clean_run_does_not_retry(self):
         self.run_suite_with([CHECK_OK, RUN_OK])
         self.assertEqual(2, self.calls)

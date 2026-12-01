@@ -28,6 +28,7 @@ RATE_LIMIT_IDENTITIES = {
 # message. It is a harness race, not a rule result, so rerun the suite once
 # with fresh identities. A real fault repeats and still fails the job.
 MARKER_RACE = "can't find log marker"
+FAILED_STAGE = re.compile(r"(?m)^💥 .+ failed in ")
 MARKER_RETRY_PAUSE = 5.0
 
 
@@ -85,7 +86,7 @@ def run_ftw(ftw: Path, config: Path, suites: Path) -> None:
         sys.stdout.write(result.stdout)
         # go-ftw 2.1.0 can print failed stages, then exit zero and report the
         # multi-stage test successful because its final stage passed.
-        if action == "run" and re.search(r"(?m)^💥 .+ failed in ", result.stdout):
+        if action == "run" and FAILED_STAGE.search(result.stdout):
             raise RuntimeError("go-ftw reported failed stages")
 
 
@@ -102,7 +103,10 @@ def run_suite(ftw: Path, config: Path, pause: float = MARKER_RETRY_PAUSE) -> Non
     try:
         run_suite_once(ftw, config)
     except subprocess.CalledProcessError as exc:
-        if MARKER_RACE not in (exc.stdout or ""):
+        output = exc.stdout or ""
+        # Retry only when the marker race is the sole failure; an earlier
+        # failed stage must still fail the suite.
+        if MARKER_RACE not in output or FAILED_STAGE.search(output):
             raise
         print(f"go-ftw lost a log marker; rerunning the suite once in {pause:g}s",
               flush=True)
