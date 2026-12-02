@@ -21,12 +21,25 @@ cd "$REPO_ROOT" || {
 for git_var in ${!GIT_@}; do
   unset "$git_var"
 done
-# Go builds in linked worktrees cannot read VCS status (exit 128). Append the
-# flag to any caller GOFLAGS, without duplicating it.
-case " ${GOFLAGS:-} " in
-  *" -buildvcs=false "*) ;;
-  *) export GOFLAGS="${GOFLAGS:+$GOFLAGS }-buildvcs=false" ;;
-esac
+# Go builds in linked worktrees cannot read VCS status (exit 128). Base GOFLAGS
+# on the effective `go env GOFLAGS` (keeps values from `go env -w`); the last
+# -buildvcs token wins in Go, so append -buildvcs=false unless it already ends.
+if command -v go >/dev/null 2>&1 && _goflags=$(go env GOFLAGS 2>/dev/null); then
+  _base=$_goflags
+else
+  _base=${GOFLAGS:-}
+fi
+_last_vcs=
+set -f
+for _tok in $_base; do
+  case $_tok in -buildvcs*|--buildvcs*) _last_vcs=$_tok ;; esac
+done
+set +f
+if [ "$_last_vcs" = -buildvcs=false ] || [ "$_last_vcs" = --buildvcs=false ]; then
+  [ -z "$_base" ] || export GOFLAGS=$_base
+else
+  export GOFLAGS="${_base:+$_base }-buildvcs=false"
+fi
 
 MODE=${1:-all}
 case "$MODE" in
