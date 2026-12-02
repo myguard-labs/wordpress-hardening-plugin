@@ -25,14 +25,18 @@ and [Docker hardening](https://deb.myguard.nl/articles/docker-hardening-rootless
 
 ## What the plugin blocks
 
-Each line names the toggle default and the paranoia level (PL) the rule runs at.
+Each line names the toggle default and the paranoia level (PL) of the rule.
+Most PL2 rules also need detection paranoia level 2 or higher. The plugin
+readme probes and the author archives are the exceptions: they have no detection
+gate, run at every detection level and only add PL2 score.
 "Tag" means the rule logs the request but does not block it.
 
 - `xmlrpc.php` access. Default: block. PL1.
 - User enumeration: `author=N` after a `/`, `?` or `&` in the request URI, the
   bare `/wp/v2/users` list and numeric user IDs such as `/wp/v2/users/42`.
-  `/wp/v2/users/me` stays open, because the block editor calls it. Default:
-  block. PL1.
+  `/wp/v2/users/me` stays open, because the block editor calls it. The bare list
+  must be followed by `?` or the end of the URI, so
+  `?rest_route=/wp/v2/users&context=view` is not matched. Default: block. PL1.
 - Logins where the user name or password field is `admin`. Default: block. PL1.
 - The `/wp-json` REST API, both paths under it and the bare `/wp-json` root.
   Default: off. PL1. Requests that use `?rest_route=` are not covered by this
@@ -98,7 +102,7 @@ Each line names the toggle default and the paranoia level (PL) the rule runs at.
   `.orig`, `.dist`, `.sample`, `.copy`, `~` and numbered copies (`.1`, `.2`).
   Default: block. PL1.
 - Plugin and theme `readme.txt`, `readme.md`, `changelog.txt` and
-  `license.txt`, which reveal versions. Default: off. PL2.
+  `license.txt`, which reveal versions. Default: off. PL2 score only.
 - PHP stream wrappers in parameter names, values or the URI: `php://`,
   `data://`, `expect://`, `file://`, `phar://`, `glob://`, `zip://`,
   `compress.zlib://`, `compress.bzip2://`. Default: block. PL1.
@@ -114,7 +118,7 @@ Each line names the toggle default and the paranoia level (PL) the rule runs at.
   `/wp-login.php` and `/wp-json/`. It cannot turn off compression. Do that at the
   proxy for those locations, for example `proxy_set_header Accept-Encoding "";`
   with `gzip off;` and `brotli off;`. Default: tag. PL1.
-- Public `/author/<slug>/` archive pages. Default: off. PL2.
+- Public `/author/<slug>/` archive pages. Default: off. PL2 score only.
 - `ORDER BY` injection. `order=` must be `asc`, `desc` or empty. `orderby=`
   must be a bare column name or a column list (such as `title menu_order` or
   `a,b`) with no SQL metacharacters or keywords. PL2 adds a strict character
@@ -231,7 +235,10 @@ trust boundary there as well.
 
 The base rules use the defaults listed above. The IP features need the explicit
 include. To change a default, uncomment the matching `SecAction` line in
-`plugins/wordpress-hardening-config.conf`.
+`plugins/wordpress-hardening-config.conf`. The exception is `block_xmlrpc`:
+setting it to 0 does not turn the xmlrpc block off, because rule `9522101` tests
+whether the variable exists and rule `9522012` always sets it. Public XML-RPC
+requests are still scored.
 
 `block_load_scripts_dos` adds up the decoded `load` and `load[...]` values sent
 to `wp-admin/load-scripts.php` and `load-styles.php`. Rule `9522112` blocks a
@@ -485,7 +492,9 @@ The block editor and the `/wp-admin/` screens call `/users/me`, with or without
 `?context=edit&_locale=user`, to load the current user. It returns only the
 logged-in user, so it is not enumeration. The rule matches only `author=N`
 after a `/`, `?` or `&` in the request URI, the bare `/wp/v2/users` list and
-numeric IDs such as `/wp/v2/users/42`. No action needed.
+numeric IDs such as `/wp/v2/users/42`. The bare list matches only when `?` or
+the end of the URI follows it, so `?rest_route=/wp/v2/users&context=view` is not
+matched. No action needed.
 
 **`9522104` from internal admin tools** (handled with the IP file)
 Rule `9522156` skips user enumeration for private clients, like the xmlrpc,
