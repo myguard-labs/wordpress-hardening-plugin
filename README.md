@@ -29,9 +29,10 @@ Each line names the toggle default and the paranoia level (PL) the rule runs at.
 "Tag" means the rule logs the request but does not block it.
 
 - `xmlrpc.php` access. Default: block. PL1.
-- User enumeration: `?author=N`, the bare `/wp/v2/users` list and numeric user
-  IDs such as `/wp/v2/users/42`. `/wp/v2/users/me` stays open, because the block
-  editor calls it. Default: block. PL1.
+- User enumeration: `author=N` after a `/`, `?` or `&` in the request URI, the
+  bare `/wp/v2/users` list and numeric user IDs such as `/wp/v2/users/42`.
+  `/wp/v2/users/me` stays open, because the block editor calls it. Default:
+  block. PL1.
 - Logins where the user name or password field is `admin`. Default: block. PL1.
 - The `/wp-json` REST API, both paths under it and the bare `/wp-json` root.
   Default: off. PL1. Requests that use `?rest_route=` are not covered by this
@@ -50,16 +51,19 @@ Each line names the toggle default and the paranoia level (PL) the rule runs at.
   `.git`. PL1.
 - The theme and plugin editors in `wp-admin`. Default: block. PL1.
 - Backup folders and archive files. Default: block. PL1.
-- Compressed database dumps (`.sql.gz`, `.sql.bz2`, `.sql.zip`). Default: block.
-  PL1.
-- Directory traversal under `/wp-content/uploads/`. Default: block. PL1.
-- Null bytes in the URI and parameters. Default: block. PL2.
+- Compressed database dumps (`.sql.gz`, `.sql.bz2`, `.sql.zip`), plus
+  `.dump.sql` and `mysqldump*.sql`. Default: block. PL1.
+- Directory traversal under `/wp-content/uploads/`, in the path or in a query
+  string value. Default: block. PL1.
+- Null bytes in the URI, parameter names and values, and the raw request body.
+  Default: block. PL2.
 - Known scanner user agents such as nikto, sqlmap and wpscan. Default: off. PL2.
   **SEO note:** the list also names SEO crawlers (AhrefsBot, SemrushBot, MJ12bot,
   DotBot, rogerbot, PetalBot). Turning this on hides your site from those
   services. Googlebot, Bingbot and social preview bots are not on the list.
 - XDebug and `phpinfo` debug probes. Default: block. PL1.
-- Code injection in `wp-login.php` POST parameters. Default: block. PL1.
+- Code injection in the `log` and `pwd` parameters of `wp-login.php`, in GET and
+  POST requests alike. Default: block. PL1.
 - `wp-admin/upgrade.php` and `wp-admin/wp-activate.php`. Default: block. PL2.
   WordPress ships `wp-activate.php` at the site root, not in `wp-admin`. The
   core `/wp-activate.php` is blocked through
@@ -73,8 +77,9 @@ Each line names the toggle default and the paranoia level (PL) the rule runs at.
   proxies listed. PL1.
 - Client IP resolution for IPv4 and IPv6, and an exemption for private networks
   (optional IP file).
-- Response headers that disclose versions: `X-Pingback`, `X-Powered-By` and the
-  REST `Link: rel="https://api.w.org/"` header. ModSecurity cannot remove them,
+- Response headers that disclose versions: `X-Pingback`, `X-Powered-By` (only
+  when its value names WordPress or PHP) and the REST
+  `Link: rel="https://api.w.org/"` header. ModSecurity cannot remove them,
   so strip them at the proxy, for example
   `proxy_hide_header X-Pingback; proxy_hide_header X-Powered-By; more_clear_headers "Link";`.
   Default: tag. PL1.
@@ -89,8 +94,9 @@ Each line names the toggle default and the paranoia level (PL) the rule runs at.
   `wp-admin/load-scripts.php` and `load-styles.php`. Default: block. PL1.
 - Version control and dotfile probes: `.env`, `.git/`, `.svn/`, `.hg/`,
   `.bzr/`, `.htpasswd`, `.DS_Store`. Default: block. PL1.
-- `wp-config` backups such as `.bak`, `.save`, `.old`, `.new`, `.orig`, `.dist`,
-  `.sample`, `.copy`, `~` and numbered copies (`.1`, `.2`). Default: block. PL1.
+- `wp-config` backups in the web root, such as `.bak`, `.save`, `.old`, `.new`,
+  `.orig`, `.dist`, `.sample`, `.copy`, `~` and numbered copies (`.1`, `.2`).
+  Default: block. PL1.
 - Plugin and theme `readme.txt`, `readme.md`, `changelog.txt` and
   `license.txt`, which reveal versions. Default: off. PL2.
 - PHP stream wrappers in parameter names, values or the URI: `php://`,
@@ -109,17 +115,17 @@ Each line names the toggle default and the paranoia level (PL) the rule runs at.
   proxy for those locations, for example `proxy_set_header Accept-Encoding "";`
   with `gzip off;` and `brotli off;`. Default: tag. PL1.
 - Public `/author/<slug>/` archive pages. Default: off. PL2.
-- `ORDER BY` injection. `order=` must be `asc` or `desc`. `orderby=` must be a
-  bare column name or a column list (such as `title menu_order` or `a,b`)
-  with no SQL metacharacters or keywords. PL2 adds a strict character
+- `ORDER BY` injection. `order=` must be `asc`, `desc` or empty. `orderby=`
+  must be a bare column name or a column list (such as `title menu_order` or
+  `a,b`) with no SQL metacharacters or keywords. PL2 adds a strict character
   allow-list. Default: block. PL1.
 - Non-integer values in WordPress core's numeric query variables: `p`,
   `page_id`, `attachment_id`, `m`, `w`, `year`, `monthnum`, `day`, `hour`,
   `minute`, `paged`, `cpage`. GET only. `cat` and `author` are left out, because
   they accept lists and negative IDs. Default: block. PL1.
 - Non-integer values in common plugin ID parameters: `id`, `post_id`,
-  `user_id`, `term_id`, `parent_id`, `comment_id`. Some plugins use these names
-  for other values, so this is off. Default: off. PL2.
+  `user_id`, `term_id`, `parent_id`, `comment_id`. GET only. Some plugins use
+  these names for other values, so this is off. Default: off. PL2.
 
 > **Why the typed-parameter rules exist:** CRS already runs libinjection
 > (`@detectSQLi`, `@detectXSS`) on every argument at PL1. These rules do not
@@ -173,6 +179,8 @@ With the optional IP file loaded, these ranges count as private:
 - `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` (RFC 1918)
 - `::1` (IPv6 loopback)
 - `fc00::/7` (IPv6 unique local addresses, RFC 4193)
+- IPv4-mapped IPv6 forms of the private IPv4 ranges above, such as
+  `::ffff:10.0.0.1`
 
 This lets internal systems such as cron jobs, monitoring and load balancers
 reach those endpoints. A private peer that sends an untrusted or malformed
@@ -475,9 +483,9 @@ for `9522200` and 3 for `9522104`.
 **`9522104` on `/wp-json/wp/v2/users/me`** (handled)
 The block editor and the `/wp-admin/` screens call `/users/me`, with or without
 `?context=edit&_locale=user`, to load the current user. It returns only the
-logged-in user, so it is not enumeration. The rule matches only `?author=N`,
-the bare `/wp/v2/users` list and numeric IDs such as `/wp/v2/users/42`. No
-action needed.
+logged-in user, so it is not enumeration. The rule matches only `author=N`
+after a `/`, `?` or `&` in the request URI, the bare `/wp/v2/users` list and
+numeric IDs such as `/wp/v2/users/42`. No action needed.
 
 **`9522104` from internal admin tools** (handled with the IP file)
 Rule `9522156` skips user enumeration for private clients, like the xmlrpc,
