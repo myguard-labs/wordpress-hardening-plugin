@@ -126,8 +126,9 @@ def run_corpus(ftw: Path, config: Path, directory: Path,
     Returns go-ftw's exit status. Any other failure, and a second marker
     failure, keeps its original status.
     """
-    command = [str(ftw.resolve()), "run", "-d", str(directory),
-               "--config", str(config), "--show-failures-only"]
+    # go-ftw runs from ROOT, so resolve caller-relative paths first.
+    command = [str(ftw.resolve()), "run", "-d", str(directory.resolve()),
+               "--config", str(config.resolve()), "--show-failures-only"]
     for attempt in (1, 2):
         result = subprocess.run(command, check=False, cwd=ROOT, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

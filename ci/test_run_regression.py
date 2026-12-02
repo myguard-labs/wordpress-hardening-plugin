@@ -300,12 +300,17 @@ class CorpusMarkerRetryTests(unittest.TestCase):
              corpus_result(0, "\U0001f4a5 9522100-8 failed in 10ms\n")])
         self.assertEqual((1, 2, 1), (status, calls, sleeps))
 
-    def test_relative_ftw_path_is_resolved(self):
+    def test_relative_paths_are_resolved(self):
         with (patch("run_regression.subprocess.run",
                     side_effect=[corpus_result(0, "ok\n")]) as runner,
               redirect_stdout(io.StringIO())):
             run_corpus(Path("./ftw"), Path("config"), Path("tests/security"))
-        self.assertEqual(str(Path("./ftw").resolve()), runner.call_args.args[0][0])
+        command = runner.call_args.args[0]
+        self.assertEqual(str(Path("./ftw").resolve()), command[0])
+        self.assertEqual(str(Path("tests/security").resolve()),
+                         command[command.index("-d") + 1])
+        self.assertEqual(str(Path("config").resolve()),
+                         command[command.index("--config") + 1])
 
 
 if __name__ == "__main__":
