@@ -21,6 +21,12 @@ cd "$REPO_ROOT" || {
 for git_var in ${!GIT_@}; do
   unset "$git_var"
 done
+# Go builds in linked worktrees cannot read VCS status (exit 128). Append the
+# flag to any caller GOFLAGS, without duplicating it.
+case " ${GOFLAGS:-} " in
+  *" -buildvcs=false "*) ;;
+  *) export GOFLAGS="${GOFLAGS:+$GOFLAGS }-buildvcs=false" ;;
+esac
 
 MODE=${1:-all}
 case "$MODE" in
