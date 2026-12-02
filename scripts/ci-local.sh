@@ -21,6 +21,15 @@ cd "$REPO_ROOT" || {
 for git_var in ${!GIT_@}; do
   unset "$git_var"
 done
+# Go builds in linked worktrees cannot read VCS status (exit 128). Base GOFLAGS
+# on the effective `go env GOFLAGS` (keeps values from `go env -w`). Go applies
+# GOFLAGS in order, so the appended -buildvcs=false wins; a duplicate is harmless.
+if command -v go >/dev/null 2>&1 && _goflags=$(go env GOFLAGS 2>/dev/null); then
+  _base=$_goflags
+else
+  _base=${GOFLAGS:-}
+fi
+export GOFLAGS="${_base:+$_base }-buildvcs=false"
 
 MODE=${1:-all}
 case "$MODE" in
