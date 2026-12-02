@@ -32,6 +32,11 @@ FAILED_STAGE = re.compile(r"(?m)^💥 .+ failed in ")
 MARKER_RETRY_PAUSE = 5.0
 
 
+def is_marker_race(output: str) -> bool:
+    """True only when the lost marker is the sole failure in go-ftw output."""
+    return MARKER_RACE in output and not FAILED_STAGE.search(output)
+
+
 def fresh_addresses(count: int) -> list[str]:
     """Allocate distinct IPv4 addresses in the non-private benchmark range."""
     addresses: set[str] = set()
@@ -106,7 +111,7 @@ def run_suite(ftw: Path, config: Path, pause: float = MARKER_RETRY_PAUSE) -> Non
         output = exc.stdout or ""
         # Retry only when the marker race is the sole failure; an earlier
         # failed stage must still fail the suite.
-        if MARKER_RACE not in output or FAILED_STAGE.search(output):
+        if not is_marker_race(output):
             raise
         print(f"go-ftw lost a log marker; rerunning the suite once in {pause:g}s",
               flush=True)
@@ -114,11 +119,44 @@ def run_suite(ftw: Path, config: Path, pause: float = MARKER_RETRY_PAUSE) -> Non
         run_suite_once(ftw, config)
 
 
+def run_corpus(ftw: Path, config: Path, directory: Path,
+               pause: float = MARKER_RETRY_PAUSE) -> int:
+    """Run go-ftw on a fixed corpus; rerun once only on the marker race.
+
+    Returns go-ftw's exit status. Any other failure, and a second marker
+    failure, keeps its original status.
+    """
+    command = [str(ftw.resolve()), "run", "-d", str(directory),
+               "--config", str(config), "--show-failures-only"]
+    for attempt in (1, 2):
+        result = subprocess.run(command, check=False, cwd=ROOT, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        sys.stdout.write(result.stdout or "")
+        sys.stdout.flush()
+        if result.returncode == 0:
+            # go-ftw 2.1.0 can print failed stages and still exit zero.
+            if FAILED_STAGE.search(result.stdout or ""):
+                print("go-ftw reported failed stages", flush=True)
+                return 1
+            return 0
+        if attempt == 1 and is_marker_race(result.stdout or ""):
+            print(f"go-ftw lost a log marker; rerunning the corpus once in {pause:g}s",
+                  flush=True)
+            time.sleep(pause)
+            continue
+        return result.returncode
+    return 1  # pragma: no cover
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus", type=Path, metavar="DIR",
+                        help="run go-ftw once on DIR (marker-race retry only)")
     parser.add_argument("--ftw", type=Path, default=ROOT / "ftw")
     parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args()
+    if args.corpus:
+        sys.exit(run_corpus(args.ftw, args.config, args.corpus))
     run_suite(args.ftw, args.config)
 
 

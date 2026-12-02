@@ -137,6 +137,9 @@ class SecurityCorpusTest(unittest.TestCase):
         self.assertIn(f"{venv} -m pip install --disable-pip-version-check PyYAML==6.0.2", commands)
         self.assertIn(checker, commands, "checker command must execute")
         self.assertIn(ftw, commands)
+        run_ftw = ("python3 ci/run_regression.py --corpus tests/security "
+                   "--config tests/integration/.ftw.corpus.yml")
+        self.assertIn(run_ftw, commands, "corpus run must use the marker-retry wrapper")
         self.assertLess(
             commands.index(checker),
             commands.index(ftw),

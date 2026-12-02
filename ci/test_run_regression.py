@@ -14,6 +14,7 @@ from run_regression import (
     RATE_LIMIT_IDENTITIES,
     SUITES,
     prepare_suites,
+    run_corpus,
     run_ftw,
     run_suite,
 )
@@ -241,6 +242,70 @@ class MarkerRaceRetryTests(unittest.TestCase):
         self.assertEqual(2, self.calls)
         self.assertEqual([], self.sleeps)
         self.assertEqual(1, len(self.prepared))
+
+
+def corpus_result(returncode: int, stdout: str):
+    return type("Result", (), {"returncode": returncode, "stdout": stdout})()
+
+
+MARKER_OUT = f"Error: failed to find end marker: {MARKER_RACE}. Am I reading\n"
+
+
+class CorpusMarkerRetryTests(unittest.TestCase):
+    """The security corpus run reruns once on a lost marker, nothing else."""
+
+    def run_corpus_with(self, results):
+        output = io.StringIO()
+        with (patch("run_regression.subprocess.run", side_effect=results) as runner,
+              patch("run_regression.time.sleep") as sleep,
+              redirect_stdout(output)):
+            status = run_corpus(Path("ftw"), Path("config"), Path("tests/security"),
+                                pause=5)
+        return status, runner.call_count, sleep.call_count, output.getvalue()
+
+    def test_marker_race_reruns_once_and_passes(self):
+        status, calls, sleeps, out = self.run_corpus_with(
+            [corpus_result(1, MARKER_OUT), corpus_result(0, "ok\n")])
+        self.assertEqual((0, 2, 1), (status, calls, sleeps))
+        self.assertIn("rerunning the corpus once", out)
+
+    def test_second_marker_race_fails_with_original_status(self):
+        status, calls, sleeps, _ = self.run_corpus_with(
+            [corpus_result(1, MARKER_OUT), corpus_result(3, MARKER_OUT)])
+        self.assertEqual((3, 2, 1), (status, calls, sleeps))
+
+    def test_assertion_failure_is_not_retried(self):
+        status, calls, sleeps, out = self.run_corpus_with(
+            [corpus_result(2, "\U0001f4a5 9522100-8 failed in 10ms\n")])
+        self.assertEqual((2, 1, 0), (status, calls, sleeps))
+        self.assertNotIn("rerunning", out)
+
+    def test_marker_after_failed_stage_is_not_retried(self):
+        status, calls, _, _ = self.run_corpus_with(
+            [corpus_result(1, f"\U0001f4a5 9522100-8 failed in 10ms\n{MARKER_OUT}")])
+        self.assertEqual((1, 1), (status, calls))
+
+    def test_clean_run_does_not_retry(self):
+        status, calls, sleeps, _ = self.run_corpus_with([corpus_result(0, "ok\n")])
+        self.assertEqual((0, 1, 0), (status, calls, sleeps))
+
+    def test_zero_exit_with_failed_stage_fails(self):
+        status, calls, sleeps, _ = self.run_corpus_with(
+            [corpus_result(0, "\U0001f4a5 9522100-8 failed in 10ms\n")])
+        self.assertEqual((1, 1, 0), (status, calls, sleeps))
+
+    def test_rerun_with_failed_stage_and_zero_exit_fails(self):
+        status, calls, sleeps, _ = self.run_corpus_with(
+            [corpus_result(1, MARKER_OUT),
+             corpus_result(0, "\U0001f4a5 9522100-8 failed in 10ms\n")])
+        self.assertEqual((1, 2, 1), (status, calls, sleeps))
+
+    def test_relative_ftw_path_is_resolved(self):
+        with (patch("run_regression.subprocess.run",
+                    side_effect=[corpus_result(0, "ok\n")]) as runner,
+              redirect_stdout(io.StringIO())):
+            run_corpus(Path("./ftw"), Path("config"), Path("tests/security"))
+        self.assertEqual(str(Path("./ftw").resolve()), runner.call_args.args[0][0])
 
 
 if __name__ == "__main__":
