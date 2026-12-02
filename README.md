@@ -110,8 +110,9 @@ Each line names the toggle default and the paranoia level (PL) the rule runs at.
   with `gzip off;` and `brotli off;`. Default: tag. PL1.
 - Public `/author/<slug>/` archive pages. Default: off. PL2.
 - `ORDER BY` injection. `order=` must be `asc` or `desc`. `orderby=` must be a
-  bare column name with no SQL metacharacters or keywords. PL2 adds a strict
-  character allow-list. Default: block. PL1.
+  bare column name or a column list (such as `title menu_order` or `a,b`)
+  with no SQL metacharacters or keywords. PL2 adds a strict character
+  allow-list. Default: block. PL1.
 - Non-integer values in WordPress core's numeric query variables: `p`,
   `page_id`, `attachment_id`, `m`, `w`, `year`, `monthnum`, `day`, `hour`,
   `minute`, `paged`, `cpage`. GET only. `cat` and `author` are left out, because
