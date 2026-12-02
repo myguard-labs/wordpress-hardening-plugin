@@ -32,6 +32,7 @@ fi
 _last_vcs=
 set -f
 for _tok in $_base; do
+  _tok=${_tok//[\"\']/}
   case $_tok in -buildvcs*|--buildvcs*) _last_vcs=$_tok ;; esac
 done
 set +f
